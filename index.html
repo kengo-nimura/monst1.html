@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>モンスト反射シミュレーター</title>
+    <style>
+        body { margin: 0; background: #000; overflow: hidden; display: flex; justify-content: center; align-items: center; height: 100vh; }
+        #controls { position: absolute; top: 10px; left: 10px; z-index: 10; background: rgba(0,0,0,0.7); padding: 10px; border-radius: 8px; }
+        canvas { display: block; touch-action: none; box-shadow: 0 0 20px rgba(255,255,255,0.2); }
+        label { color: white; cursor: pointer; border: 1px solid white; padding: 5px 10px; border-radius: 4px; font-size: 14px; }
+        input[type="file"] { display: none; }
+    </style>
+</head>
+<body>
+
+<div id="controls">
+    <label>📷 スクショ選択 <input type="file" id="imgInput" accept="image/*"></label>
+</div>
+<canvas id="canvas"></canvas>
+
+<script>
+const canvas = document.getElementById("canvas");
+const ctx = canvas.getContext("2d");
+let img = null;
+let start = { x: 200, y: 500 }; 
+let target = { x: 250, y: 400 }; 
+let isDragging = false;
+
+document.getElementById("imgInput").onchange = e => {
+    const file = e.target.files[0];
+    if(!file) return;
+    const newImg = new Image();
+    newImg.src = URL.createObjectURL(file);
+    newImg.onload = () => {
+        img = newImg;
+        resizeCanvas();
+        // 画像を読み込んだら、起点を画像の下の方にリセット
+        start.x = canvas.width / 2;
+        start.y = canvas.height * 0.8;
+        draw();
+    };
+};
+
+function resizeCanvas() {
+    if (img) {
+        // 画面の高さに画像を合わせ、横幅もその比率で計算
+        const scale = window.innerHeight / img.height;
+        canvas.width = img.width * scale;
+        canvas.height = window.innerHeight;
+    } else {
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+    }
+}
+
+window.addEventListener('resize', () => {
+    resizeCanvas();
+    draw();
+});
+
+const updatePos = (e) => {
+    const rect = canvas.getBoundingClientRect();
+    const clientX = (e.touches ? e.touches[0].clientX : e.clientX);
+    const clientY = (e.touches ? e.touches[0].clientY : e.clientY);
+    
+    // キャンバス内での座標に変換
+    target.x = clientX - rect.left;
+    target.y = clientY - rect.top;
+    draw();
+};
+
+canvas.addEventListener("touchstart", (e) => { isDragging = true; updatePos(e); });
+canvas.addEventListener("touchmove", (e) => { if(isDragging) updatePos(e); e.preventDefault(); }, {passive: false});
+canvas.addEventListener("touchend", () => isDragging = false);
+canvas.addEventListener("mousedown", () => isDragging = true);
+canvas.addEventListener("mousemove", (e) => { if(isDragging) updatePos(e); });
+canvas.addEventListener("mouseup", () => isDragging = false);
+
+function draw() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    if (img) {
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    }
+
+    // 反射線の計算
+    let x = start.x;
+    let y = start.y;
+    let dx = target.x - x;
+    let dy = target.y - y;
+
+    ctx.strokeStyle = "rgba(255, 0, 0, 0.9)";
+    ctx.lineWidth = 4;
+    ctx.setLineDash([8, 4]); 
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+
+    for (let i = 0; i < 6; i++) {
+        let tX = dx > 0 ? (canvas.width - x) / dx : (0 - x) / dx;
+        let tY = dy > 0 ? (canvas.height - y) / dy : (0 - y) / dy;
+        let t = Math.min(tX, tY);
+
+        x += dx * t;
+        y += dy * t;
+        ctx.lineTo(x, y);
+
+        if (t === tX) dx = -dx;
+        else dy = -dy;
+    }
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // 起点の描画（ドラッグして動かせる目印）
+    ctx.beginPath();
+    ctx.arc(start.x, start.y, 12, 0, Math.PI * 2);
+    ctx.fillStyle = "rgba(255, 0, 0, 0.5)";
+    ctx.fill();
+    ctx.strokeStyle = "white";
+    ctx.stroke();
+}
+
+resizeCanvas();
+draw();
+</script>
+
+</body>
+</html>
